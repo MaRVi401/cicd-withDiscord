@@ -1,4 +1,4 @@
-name: CI/CD dengan Unit Testing & Notifikasi
+name: CI/CD dengan Notifikasi Terperinci
 
 on: [ push ]
 
@@ -13,15 +13,12 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '20'
-        # Menambahkan cache agar proses push berikutnya lebih cepat
         cache: 'npm'
 
     - name: Install Dependencies
-      # Wajib ditambahkan agar Jest terinstal di server GitHub
       run: npm install
 
     - name: Jalankan Unit Test
-      # Mengganti 'node index.js' dengan perintah tes
       run: npm test
 
     - name: Kirim Notifikasi Sukses
@@ -30,9 +27,17 @@ jobs:
       with:
         webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
-          ✅ **Build & Test Berhasil!**
-          Logika kode di ${{ github.repository }} aman untuk digunakan.
-          Pesan: "${{ github.event.head_commit.message }}"
+          ### ✅ Build & Test Berhasil!
+          **Project:** `${{ github.repository }}`
+          **Pushed By:** `${{ github.actor }}`
+          **Branch:** `${{ github.ref_name }}`
+
+          **Commit Message:**
+          > ${{ github.event.head_commit.message }}
+
+          **Links:**
+          🔗 [Lihat Repositori](https://github.com/${{ github.repository }})
+          🛠️ [Detail Action Run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
 
     - name: Kirim Notifikasi Gagal
       if: failure()
@@ -40,6 +45,13 @@ jobs:
       with:
         webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
-          ❌ **Build atau Test GAGAL!**
-          Ada kesalahan logika atau error pada kode di ${{ github.repository }}.
-          Cek detailnya di sini: https://github.com/${{ github.repository }}actions
+          ### ❌ Build atau Test GAGAL!
+          **Project:** `${{ github.repository }}`
+          **Oleh:** `${{ github.actor }}`
+
+          ⚠️ **Ada kesalahan pada logika kode atau proses build.**
+          Silakan cek segera untuk diperbaiki.
+
+          **Links:**
+          🛠️ [Lihat Error di Sini](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          💻 [Bandingkan Perubahan](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
