@@ -3,7 +3,6 @@ name: Full CI/CD Terperinci (VirtualBox)
 on: [ push ]
 
 jobs:
-  # --- TAHAP 1: CI (Pengecekan Kualitas) ---
   cek-dan-test:
     runs-on: ubuntu-latest
     steps:
@@ -15,7 +14,6 @@ jobs:
     - run: npm install
     - run: npm test --if-present
 
-  # --- TAHAP 2: CD (Penyebaran ke VirtualBox) ---
   deploy-ke-virtualbox:
     needs: cek-dan-test
     runs-on: self-hosted
@@ -23,25 +21,34 @@ jobs:
     - name: Ambil Kode Terbaru
       uses: actions/checkout@v4
 
-    - name: Install & Restart dengan PM2
+    - name: Deploy dengan PM2 (Force Restart)
       run: |
         npm install
-        pm2 restart belajar-cicd || pm2 start index.js --name "belajar-cicd"
+        # Kita gunakan --update-env agar port 3000 benar-benar terbaca
+        pm2 stop belajar-cicd || true
+        pm2 delete belajar-cicd || true
+        pm2 start index.js --name "belajar-cicd" --update-env
+        pm2 save
 
-    - name: Notifikasi Sukses ke Discord
-      if: success()
+    - name: Kirim Notifikasi Detail ke Discord
+      if: always()
       run: |
+        STATUS="${{ job.status }}"
+        COLOR=$([[ "$STATUS" == "success" ]] && echo "65280" || echo "16711680")
+
         curl -X POST -H "Content-Type: application/json" \
         -d '{
-          "content": "### ✅ DEPLOYMENT BERHASIL\n**------------------------------------------------**\n**📦 Repository:** `${{ github.repository }}`\n**👤 Pelaku:** `${{ github.actor }}`\n**🌿 Branch:** `${{ github.ref_name }}`\n**📝 Komit:** `${{ github.event.head_commit.message }}`\n**🆔 SHA:** `${{ github.sha }}`\n\n🌐 **Akses Web:** http://192.168.43.224:3000\n🛠️ **Detail Run:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-        }' \
-        ${{ secrets.DISCORD_WEBHOOK }}
-
-    - name: Notifikasi Gagal ke Discord
-      if: failure()
-      run: |
-        curl -X POST -H "Content-Type: application/json" \
-        -d '{
-          "content": "### ❌ DEPLOYMENT GAGAL\n**------------------------------------------------**\n**📦 Repository:** `${{ github.repository }}`\n**👤 Pelaku:** `${{ github.actor }}`\n**🌿 Branch:** `${{ github.ref_name }}`\n\n⚠️ **Terjadi kesalahan pada tahap build atau deploy.**\n🔍 **Cek Error Di Sini:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          "embeds": [{
+            "title": "🚀 Status Deployment: " + "'${STATUS^^}'",
+            "color": '$COLOR',
+            "fields": [
+              {"name": "📦 Repository", "value": "`${{ github.repository }}`", "inline": true},
+              {"name": "👤 Pelaku (Author)", "value": "`${{ github.actor }}`", "inline": true},
+              {"name": "🌿 Branch", "value": "`${{ github.ref_name }}`", "inline": true},
+              {"name": "📝 Pesan Commit", "value": "```${{ github.event.head_commit.message }}```"},
+              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:3000"}
+            ],
+            "footer": {"text": "Run ID: ${{ github.run_id }} | Time: ${{ github.event.head_commit.timestamp }}"}
+          }]
         }' \
         ${{ secrets.DISCORD_WEBHOOK }}
