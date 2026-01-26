@@ -22,7 +22,7 @@ jobs:
       if: success() # Hanya jalan jika semua tahap di atas berhasil
       uses: appleboy/discord-action@master
       with:
-        webhook_id: ${{ secrets.DISCORD_WEBHOOK }}
+        webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
           ✅ **Build Berhasil!**
           Repositori: ${{ github.repository }}
@@ -33,7 +33,7 @@ jobs:
       if: failure() # Hanya jalan jika ada tahap yang error/gagal
       uses: appleboy/discord-action@master
       with:
-        webhook_id: ${{ secrets.DISCORD_WEBHOOK }}
+        webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
           ❌ **Build GAGAL!**
           Ada masalah pada pengecekan kode di ${{ github.repository }}.
