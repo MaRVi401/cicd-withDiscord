@@ -1,14 +1,15 @@
 const http = require('http');
 
-// Kita gunakan port 3000
-const port = 3000;
+// Ubah port di sini
+const port = 5000; 
+const host = '0.0.0.0'; 
 
 const server = http.createServer((req, res) => {
   res.statusCode = 200;
-  res.setHeader('Content-Type', 'text/html');
-  res.end('<h1>✅ CI/CD Berhasil!</h1><p>Aplikasi ini berjalan di VirtualBox YSS pada Port 3000.</p>');
+  res.setHeader('Content-Type', 'text/plain');
+  res.end('Hallo YSS Aplikasi berjalan di Port Baru: ' + port);
 });
 
-server.listen(port, () => {
-  console.log(`Server berjalan di http://localhost:${port}/`);
+server.listen(port, host, () => {
+  console.log(`Server aktif di http://${host}:${port}/`);
 });

@@ -1,8 +1,9 @@
-name: Full CI/CD Terperinci (VirtualBox)
+name: Full CI/CD Pro (VirtualBox & Discord)
 
 on: [ push ]
 
 jobs:
+  # --- TAHAP 1: QUALITY CONTROL (Server GitHub) ---
   cek-dan-test:
     runs-on: ubuntu-latest
     steps:
@@ -14,6 +15,7 @@ jobs:
     - run: npm install
     - run: npm test --if-present
 
+  # --- TAHAP 2: DEPLOYMENT (VirtualBox Kamu) ---
   deploy-ke-virtualbox:
     needs: cek-dan-test
     runs-on: self-hosted
@@ -21,34 +23,36 @@ jobs:
     - name: Ambil Kode Terbaru
       uses: actions/checkout@v4
 
-    - name: Deploy dengan PM2 (Force Restart)
+    - name: Install & Restart PM2
       run: |
         npm install
-        # Kita gunakan --update-env agar port 3000 benar-benar terbaca
         pm2 stop belajar-cicd || true
         pm2 delete belajar-cicd || true
-        pm2 start index.js --name "belajar-cicd" --update-env
+        # Tambahkan --env PORT=5000 agar aplikasi pasti menggunakan port tersebut
+        pm2 start index.js --name "belajar-cicd" --update-env --env PORT=5000
         pm2 save
 
     - name: Kirim Notifikasi Detail ke Discord
       if: always()
       run: |
+        # Logika warna & status
         STATUS="${{ job.status }}"
         COLOR=$([[ "$STATUS" == "success" ]] && echo "65280" || echo "16711680")
+        EMOJI=$([[ "$STATUS" == "success" ]] && echo "✅" || echo "❌")
 
         curl -X POST -H "Content-Type: application/json" \
         -d '{
           "embeds": [{
-            "title": "🚀 Status Deployment: " + "'${STATUS^^}'",
+            "title": "'$EMOJI' Status Deployment: " + "'${STATUS^^}'",
             "color": '$COLOR',
             "fields": [
               {"name": "📦 Repository", "value": "`${{ github.repository }}`", "inline": true},
-              {"name": "👤 Pelaku (Author)", "value": "`${{ github.actor }}`", "inline": true},
+              {"name": "👤 Author", "value": "`${{ github.actor }}`", "inline": true},
               {"name": "🌿 Branch", "value": "`${{ github.ref_name }}`", "inline": true},
               {"name": "📝 Pesan Commit", "value": "```${{ github.event.head_commit.message }}```"},
-              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:3000"}
+              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:5000"} 
             ],
-            "footer": {"text": "Run ID: ${{ github.run_id }} | Time: ${{ github.event.head_commit.timestamp }}"}
+            "footer": {"text": "Run ID: ${{ github.run_id }} | Politeknik Negeri Indramayu"}
           }]
         }' \
         ${{ secrets.DISCORD_WEBHOOK }}
