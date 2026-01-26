@@ -1,0 +1,15 @@
+name: Pengecekan Kode Otomatis
+
+on: [ push ]
+
+jobs:
+  cek-aplikasi:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - name: Gunakan Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '20'
+    - name: Jalankan Aplikasi
+      run: node index.js
