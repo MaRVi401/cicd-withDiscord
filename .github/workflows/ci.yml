@@ -1,9 +1,9 @@
-name: Full CI/CD (Test & Deploy to Port 3000)
+name: Full CI/CD Terperinci (VirtualBox)
 
 on: [ push ]
 
 jobs:
-  # --- TAHAP CI (DI SERVER GITHUB) ---
+  # --- TAHAP 1: CI (Pengecekan Kualitas) ---
   cek-dan-test:
     runs-on: ubuntu-latest
     steps:
@@ -13,12 +13,12 @@ jobs:
         node-version: '20'
         cache: 'npm'
     - run: npm install
-    - run: npm test
+    - run: npm test --if-present
 
-  # --- TAHAP CD (DI VIRTUALBOX KAMU) ---
+  # --- TAHAP 2: CD (Penyebaran ke VirtualBox) ---
   deploy-ke-virtualbox:
     needs: cek-dan-test
-    runs-on: self-hosted # Menggunakan runner di VirtualBox
+    runs-on: self-hosted
     steps:
     - name: Ambil Kode Terbaru
       uses: actions/checkout@v4
@@ -26,16 +26,22 @@ jobs:
     - name: Install & Restart dengan PM2
       run: |
         npm install
-        # Menjalankan/Restart aplikasi dengan nama 'belajar-cicd'
-        pm2 delete belajar-cicd || true
-        pm2 start index.js --name "belajar-cicd"
+        pm2 restart belajar-cicd || pm2 start index.js --name "belajar-cicd"
 
-    - name: Kirim Notifikasi Sukses
+    - name: Notifikasi Sukses ke Discord
       if: success()
-      uses: appleboy/discord-action@master
-      with:
-        webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
-        message: |
-          🚀 **Deployment Live!**
-          Aplikasi berhasil diperbarui di VirtualBox.
-          🌐 Akses di: http://192.168.43.224:3000
+      run: |
+        curl -X POST -H "Content-Type: application/json" \
+        -d '{
+          "content": "### ✅ DEPLOYMENT BERHASIL\n**------------------------------------------------**\n**📦 Repository:** `${{ github.repository }}`\n**👤 Pelaku:** `${{ github.actor }}`\n**🌿 Branch:** `${{ github.ref_name }}`\n**📝 Komit:** `${{ github.event.head_commit.message }}`\n**🆔 SHA:** `${{ github.sha }}`\n\n🌐 **Akses Web:** http://192.168.43.224:3000\n🛠️ **Detail Run:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        }' \
+        ${{ secrets.DISCORD_WEBHOOK }}
+
+    - name: Notifikasi Gagal ke Discord
+      if: failure()
+      run: |
+        curl -X POST -H "Content-Type: application/json" \
+        -d '{
+          "content": "### ❌ DEPLOYMENT GAGAL\n**------------------------------------------------**\n**📦 Repository:** `${{ github.repository }}`\n**👤 Pelaku:** `${{ github.actor }}`\n**🌿 Branch:** `${{ github.ref_name }}`\n\n⚠️ **Terjadi kesalahan pada tahap build atau deploy.**\n🔍 **Cek Error Di Sini:** https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        }' \
+        ${{ secrets.DISCORD_WEBHOOK }}
