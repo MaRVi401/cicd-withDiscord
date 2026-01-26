@@ -1,4 +1,4 @@
-name: CI/CD dengan Notifikasi
+name: CI/CD dengan Unit Testing & Notifikasi
 
 on: [ push ]
 
@@ -13,28 +13,33 @@ jobs:
       uses: actions/setup-node@v4
       with:
         node-version: '20'
+        # Menambahkan cache agar proses push berikutnya lebih cepat
+        cache: 'npm'
 
-    - name: Jalankan Aplikasi
-      # Perintah ini akan menjalankan file index.js kamu
-      run: node index.js
+    - name: Install Dependencies
+      # Wajib ditambahkan agar Jest terinstal di server GitHub
+      run: npm install
+
+    - name: Jalankan Unit Test
+      # Mengganti 'node index.js' dengan perintah tes
+      run: npm test
 
     - name: Kirim Notifikasi Sukses
-      if: success() # Hanya jalan jika semua tahap di atas berhasil
+      if: success()
       uses: appleboy/discord-action@master
       with:
         webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
-          ✅ **Build Berhasil!**
-          Repositori: ${{ github.repository }}
-          Pesan Commit: "${{ github.event.head_commit.message }}"
-          Lihat detail: https://github.com/${{ github.repository }}/actions
+          ✅ **Build & Test Berhasil!**
+          Logika kode di ${{ github.repository }} aman untuk digunakan.
+          Pesan: "${{ github.event.head_commit.message }}"
 
     - name: Kirim Notifikasi Gagal
-      if: failure() # Hanya jalan jika ada tahap yang error/gagal
+      if: failure()
       uses: appleboy/discord-action@master
       with:
         webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
-          ❌ **Build GAGAL!**
-          Ada masalah pada pengecekan kode di ${{ github.repository }}.
-          Segera cek di: https://github.com/${{ github.repository }}/actions
+          ❌ **Build atau Test GAGAL!**
+          Ada kesalahan logika atau error pada kode di ${{ github.repository }}.
+          Cek detailnya di sini: https://github.com/${{ github.repository }}actions
