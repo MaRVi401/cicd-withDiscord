@@ -1,15 +1,40 @@
-name: Pengecekan Kode Otomatis
+name: CI/CD dengan Notifikasi
 
 on: [ push ]
 
 jobs:
-  cek-aplikasi:
+  cek-dan-notif:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    - name: Gunakan Node.js
+    - name: Ambil Kode dari Repo
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
       uses: actions/setup-node@v4
       with:
         node-version: '20'
+
     - name: Jalankan Aplikasi
+      # Perintah ini akan menjalankan file index.js kamu
       run: node index.js
+
+    - name: Kirim Notifikasi Sukses
+      if: success() # Hanya jalan jika semua tahap di atas berhasil
+      uses: appleboy/discord-action@master
+      with:
+        webhook_id: ${{ secrets.DISCORD_WEBHOOK }}
+        message: |
+          ✅ **Build Berhasil!**
+          Repositori: ${{ github.repository }}
+          Pesan Commit: "${{ github.event.head_commit.message }}"
+          Lihat detail: https://github.com/${{ github.repository }}/actions
+
+    - name: Kirim Notifikasi Gagal
+      if: failure() # Hanya jalan jika ada tahap yang error/gagal
+      uses: appleboy/discord-action@master
+      with:
+        webhook_id: ${{ secrets.DISCORD_WEBHOOK }}
+        message: |
+          ❌ **Build GAGAL!**
+          Ada masalah pada pengecekan kode di ${{ github.repository }}.
+          Segera cek di: https://github.com/${{ github.repository }}/actions
