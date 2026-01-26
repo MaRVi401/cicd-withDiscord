@@ -1,25 +1,34 @@
-name: CI/CD dengan Notifikasi Terperinci
+name: Full CI/CD (Test & Deploy to Port 3000)
 
 on: [ push ]
 
 jobs:
-  cek-dan-notif:
+  # --- TAHAP CI (DI SERVER GITHUB) ---
+  cek-dan-test:
     runs-on: ubuntu-latest
     steps:
-    - name: Ambil Kode dari Repo
-      uses: actions/checkout@v4
-
-    - name: Setup Node.js
-      uses: actions/setup-node@v4
+    - uses: actions/checkout@v4
+    - uses: actions/setup-node@v4
       with:
         node-version: '20'
         cache: 'npm'
+    - run: npm install
+    - run: npm test
 
-    - name: Install Dependencies
-      run: npm install
+  # --- TAHAP CD (DI VIRTUALBOX KAMU) ---
+  deploy-ke-virtualbox:
+    needs: cek-dan-test
+    runs-on: self-hosted # Menggunakan runner di VirtualBox
+    steps:
+    - name: Ambil Kode Terbaru
+      uses: actions/checkout@v4
 
-    - name: Jalankan Unit Test
-      run: npm test
+    - name: Install & Restart dengan PM2
+      run: |
+        npm install
+        # Menjalankan/Restart aplikasi dengan nama 'belajar-cicd'
+        pm2 delete belajar-cicd || true
+        pm2 start index.js --name "belajar-cicd"
 
     - name: Kirim Notifikasi Sukses
       if: success()
@@ -27,31 +36,6 @@ jobs:
       with:
         webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
         message: |
-          ### ✅ Build & Test Berhasil!
-          **Project:** `${{ github.repository }}`
-          **Pushed By:** `${{ github.actor }}`
-          **Branch:** `${{ github.ref_name }}`
-
-          **Commit Message:**
-          > ${{ github.event.head_commit.message }}
-
-          **Links:**
-          🔗 [Lihat Repositori](https://github.com/${{ github.repository }})
-          🛠️ [Detail Action Run](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
-
-    - name: Kirim Notifikasi Gagal
-      if: failure()
-      uses: appleboy/discord-action@master
-      with:
-        webhook_url: ${{ secrets.DISCORD_WEBHOOK }}
-        message: |
-          ### ❌ Build atau Test GAGAL!
-          **Project:** `${{ github.repository }}`
-          **Oleh:** `${{ github.actor }}`
-
-          ⚠️ **Ada kesalahan pada logika kode atau proses build.**
-          Silakan cek segera untuk diperbaiki.
-
-          **Links:**
-          🛠️ [Lihat Error di Sini](https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }})
-          💻 [Bandingkan Perubahan](https://github.com/${{ github.repository }}/commit/${{ github.sha }})
+          🚀 **Deployment Live!**
+          Aplikasi berhasil diperbarui di VirtualBox.
+          🌐 Akses di: http://192.168.43.224:3000
