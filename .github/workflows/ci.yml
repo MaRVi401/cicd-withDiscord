@@ -34,25 +34,35 @@ jobs:
 
     - name: Kirim Notifikasi Detail ke Discord
       if: always()
+      # Gunakan 'env' untuk menampung data agar aman dari karakter khusus
+      env:
+        COMMIT_MSG: ${{ github.event.head_commit.message }}
+        REPO_NAME: ${{ github.repository }}
+        AUTHOR: ${{ github.actor }}
+        BRANCH: ${{ github.ref_name }}
+        RUN_ID: ${{ github.run_id }}
       run: |
-        # Logika warna & status
         STATUS="${{ job.status }}"
         COLOR=$([[ "$STATUS" == "success" ]] && echo "65280" || echo "16711680")
         EMOJI=$([[ "$STATUS" == "success" ]] && echo "✅" || echo "❌")
+        UPPER_STATUS=${STATUS^^}
+
+        # Gabungkan title di level shell, bukan di dalam JSON
+        FULL_TITLE="$EMOJI Status Deployment: $UPPER_STATUS"
 
         curl -X POST -H "Content-Type: application/json" \
         -d '{
           "embeds": [{
-            "title": "'$EMOJI' Status Deployment: " + "'${STATUS^^}'",
+            "title": "'"$FULL_TITLE"'",
             "color": '$COLOR',
             "fields": [
-              {"name": "📦 Repository", "value": "`${{ github.repository }}`", "inline": true},
-              {"name": "👤 Author", "value": "`${{ github.actor }}`", "inline": true},
-              {"name": "🌿 Branch", "value": "`${{ github.ref_name }}`", "inline": true},
-              {"name": "📝 Pesan Commit", "value": "```${{ github.event.head_commit.message }}```"},
-              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:5000"} 
+              {"name": "📦 Repository", "value": "'"$REPO_NAME"'", "inline": true},
+              {"name": "👤 Author", "value": "'"$AUTHOR"'", "inline": true},
+              {"name": "🌿 Branch", "value": "'"$BRANCH"'", "inline": true},
+              {"name": "📝 Pesan Commit", "value": "```'"$COMMIT_MSG"'```"},
+              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:5000"}
             ],
-            "footer": {"text": "Run ID: ${{ github.run_id }} | Politeknik Negeri Indramayu"}
+            "footer": {"text": "Run ID: '"$RUN_ID"' | Politeknik Negeri Indramayu"}
           }]
         }' \
         ${{ secrets.DISCORD_WEBHOOK }}
