@@ -1,0 +1,1 @@
+console.log('Hallo Aplikasi Sedang Berjalan!');
