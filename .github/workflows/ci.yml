@@ -1,68 +1,63 @@
-name: Full CI/CD Pro (VirtualBox & Discord)
+name: Render CI Pipeline
 
-on: [ push ]
+on:
+  push:
+    branches: [ "main", "master" ]
+  pull_request:
+    branches: [ "main", "master" ]
 
 jobs:
-  # --- TAHAP 1: QUALITY CONTROL (Server GitHub) ---
-  cek-dan-test:
+  build-and-test:
     runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
-      with:
-        node-version: '20'
-        cache: 'npm'
-    - run: npm install
-    - run: npm test --if-present
 
-  # --- TAHAP 2: DEPLOYMENT (VirtualBox Kamu) ---
-  deploy-ke-virtualbox:
-    needs: cek-dan-test
-    runs-on: self-hosted
     steps:
-    - name: Ambil Kode Terbaru
+    - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Install & Restart PM2
+    - name: Validasi File HTML
       run: |
-        npm install
-        pm2 stop belajar-cicd || true
-        pm2 delete belajar-cicd || true
-        # Tambahkan --env PORT=5000 agar aplikasi pasti menggunakan port tersebut
-        pm2 start index.js --name "belajar-cicd" --update-env --env PORT=5000
-        pm2 save
+        if [ ! -f "index.html" ]; then
+          echo "Error: File index.html tidak ditemukan!"
+          exit 1
+        fi
 
-    - name: Kirim Notifikasi Detail ke Discord
+        if ! grep -qi "<html" index.html || ! grep -qi "</html>" index.html; then
+          echo "Error: Struktur tag <html> tidak lengkap!"
+          exit 1
+        fi
+
+        echo "Validasi index.html berhasil!"
+
+    - name: Send CI status to Discord
       if: always()
-      # Gunakan 'env' untuk menampung data agar aman dari karakter khusus
       env:
-        COMMIT_MSG: ${{ github.event.head_commit.message }}
-        REPO_NAME: ${{ github.repository }}
-        AUTHOR: ${{ github.actor }}
-        BRANCH: ${{ github.ref_name }}
-        RUN_ID: ${{ github.run_id }}
+        DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
       run: |
-        STATUS="${{ job.status }}"
-        COLOR=$([[ "$STATUS" == "success" ]] && echo "65280" || echo "16711680")
-        EMOJI=$([[ "$STATUS" == "success" ]] && echo "✅" || echo "❌")
-        UPPER_STATUS=${STATUS^^}
+        if [ "${{ job.status }}" == "success" ]; then
+          COLOR=3066993
+          STATUS_TEXT="BERHASIL (Success)"
+        else
+          COLOR=15158332
+          STATUS_TEXT="GAGAL (Failure)"
+        fi
 
-        # Gabungkan title di level shell, bukan di dalam JSON
-        FULL_TITLE="$EMOJI Status Deployment: $UPPER_STATUS"
+        COMMIT_MSG=$(git log -1 --pretty=%B | tr '\n' ' ' | sed 's/"/\\"/g')
+        REPO_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
 
-        curl -X POST -H "Content-Type: application/json" \
-        -d '{
-          "embeds": [{
-            "title": "'"$FULL_TITLE"'",
-            "color": '$COLOR',
-            "fields": [
-              {"name": "📦 Repository", "value": "'"$REPO_NAME"'", "inline": true},
-              {"name": "👤 Author", "value": "'"$AUTHOR"'", "inline": true},
-              {"name": "🌿 Branch", "value": "'"$BRANCH"'", "inline": true},
-              {"name": "📝 Pesan Commit", "value": "```'"$COMMIT_MSG"'```"},
-              {"name": "🌐 URL Akses", "value": "http://192.168.43.224:5000"}
-            ],
-            "footer": {"text": "Run ID: '"$RUN_ID"' | Politeknik Negeri Indramayu"}
-          }]
-        }' \
-        ${{ secrets.DISCORD_WEBHOOK }}
+        curl -H "Content-Type: application/json" \
+             -X POST \
+             -d "{
+               \"username\": \"GitHub Actions CI\",
+               \"embeds\": [{
+                 \"title\": \"Laporan Pipeline CI: $STATUS_TEXT\",
+                 \"color\": $COLOR,
+                 \"fields\": [
+                   { \"name\": \"Repositori\", \"value\": \"${{ github.repository }}\", \"inline\": true },
+                   { \"name\": \"Branch\", \"value\": \"${{ github.ref_name }}\", \"inline\": true },
+                   { \"name\": \"Pemicu (Actor)\", \"value\": \"${{ github.actor }}\", \"inline\": true },
+                   { \"name\": \"Commit\", \"value\": \"$COMMIT_MSG\", \"inline\": false },
+                   { \"name\": \"Detail Log\", \"value\": \"[Lihat di GitHub Actions]($REPO_URL)\", \"inline\": false }
+                 ]
+               }]
+             }" \
+             "$DISCORD_WEBHOOK"
