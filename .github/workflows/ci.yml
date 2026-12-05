@@ -98,10 +98,10 @@ jobs:
             warn "Atribut lang pada elemen html tidak ditemukan"
           fi
 
-          IMG_TOTAL=$(grep -Eo '<img([[:space:]][^>]*)?>' index.html | wc -l | tr -d ' ')
-          IMG_NO_ALT=$(grep -Eoi '<img([[:space:]][^>]*)?>' index.html |
-            grep -Eiv '[[:space:]]alt[[:space:]]*=' |
-            wc -l | tr -d ' ')
+          IMG_TOTAL=$( (grep -Eo '<img([[:space:]][^>]*)?>' index.html || true) | wc -l | tr -d ' ' )
+          IMG_NO_ALT=$( (grep -Eoi '<img([[:space:]][^>]*)?>' index.html || true) |
+            (grep -Eiv '[[:space:]]alt[[:space:]]*=' || true) |
+            wc -l | tr -d ' ' )
 
           if [ "$IMG_NO_ALT" -gt 0 ]; then
             warn "$IMG_NO_ALT dari $IMG_TOTAL gambar tidak memiliki atribut alt"
@@ -177,7 +177,6 @@ jobs:
           exit 0
         fi
 
-        # Status validasi dan status job
         STATUS="${VAL_STATUS:-failure}"
 
         if [ "$JOB_STATUS" = "cancelled" ]; then
@@ -213,14 +212,13 @@ jobs:
             ;;
         esac
 
-        # Informasi repository dan eksekusi
         RUN_URL="$SERVER_URL/$REPO/actions/runs/$RUN_ID"
         REPO_URL="$SERVER_URL/$REPO"
 
         if [ "$EVENT_NAME" = "pull_request" ]; then
           SHA="${PR_HEAD_SHA:-$EVENT_SHA}"
           MESSAGE="${PR_TITLE:-Pull Request}"
-          BRANCH="${PR_HEAD_REF:-unknown} → ${PR_BASE_REF:-unknown}"
+          BRANCH="${PR_HEAD_REF:-unknown} →${PR_BASE_REF:-unknown}"
         else
           SHA="$EVENT_SHA"
           MESSAGE="$(git log -1 --pretty=%s 2>/dev/null || echo "Informasi commit tidak tersedia")"
@@ -229,9 +227,8 @@ jobs:
 
         SHORT_SHA="${SHA:0:7}"
         COMMIT_URL="$REPO_URL/commit/$SHA"
-        MESSAGE="$(printf '%s' "$MESSAGE" | cut -c1-150)"
+        MESSAGE="$(printf '\%s' "$MESSAGE" | cut -c1-150)"
 
-        # Durasi workflow
         NOW=$(date +%s)
         START="${START_TS:-$NOW}"
 
@@ -241,30 +238,26 @@ jobs:
           DURATION_SECONDS=0
         fi
 
-        DURATION="$((DURATION_SECONDS / 60))m $((DURATION_SECONDS % 60))s"
+        DURATION="$((DURATION_SECONDS / 60))m$((DURATION_SECONDS % 60))s"
         SIZE_KB=$(awk -v bytes="${FILE_SIZE:-0}" 'BEGIN { printf "%.2f", bytes/1024 }')
 
-        # Checklist validasi
         CHECKS="$(head -n 15 /tmp/checks.txt 2>/dev/null || true)"
         if [ -z "$CHECKS" ]; then
           CHECKS="Validasi tidak sempat dijalankan."
         fi
-        CHECKS="$(printf '%s' "$CHECKS" | cut -c1-1000)"
+        CHECKS="$(printf '\%s' "$CHECKS" | cut -c1-1000)"
 
-        # Statistik perubahan commit (bisa tidak tersedia pada PR/checkout dangkal)
         STATS="$(git diff --shortstat HEAD~1 HEAD 2>/dev/null || true)"
         if [ -z "$STATS" ]; then
           STATS="Tidak tersedia"
         fi
-        STATS="$(printf '%s' "$STATS" | cut -c1-250)"
+        STATS="$(printf '\%s' "$STATS" | cut -c1-250)"
 
         TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-        # Bentuk Discord embed menggunakan jq agar karakter khusus aman
         jq -n \
-          --arg username "Render CI" \
           --arg avatar "https://github.com/$ACTOR.png" \
-          --arg title "$ICON $TITLE" \
+          --arg title "$ICON$TITLE" \
           --arg description "$DESCRIPTION" \
           --arg repo "$REPO" \
           --arg repo_url "$REPO_URL" \
@@ -288,8 +281,6 @@ jobs:
           --arg timestamp "$TIMESTAMP" \
           --argjson color "$COLOR" \
           '{
-            username: $username,
-            avatar_url: $avatar,
             embeds: [
               {
                 author: {
@@ -380,7 +371,6 @@ jobs:
             ]
           }' > /tmp/discord-payload.json
 
-        # Kirim notifikasi. Kegagalan Discord tidak menggagalkan validasi CI.
         HTTP_CODE=$(curl --silent --show-error \
           --output /tmp/discord-response.txt \
           --write-out "%{http_code}" \
