@@ -14,80 +14,240 @@ jobs:
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
+      with:
+        fetch-depth: 2
+
+    - name: Catat waktu mulai
+      id: timer
+      run: echo "start=$(date +%s)" >> "$GITHUB_OUTPUT"
 
     - name: Validasi Struktur HTML
       id: validate_html
       run: |
-        echo "### Hasil Validasi HTML" >> $GITHUB_STEP_SUMMARY
+        : > /tmp/checks.txt
+        ERRORS=0
+        WARNINGS=0
+
+        ok()   { echo "✅ $1" >> /tmp/checks.txt; }
+        warn() { echo "⚠️ $1" >> /tmp/checks.txt; WARNINGS=$((WARNINGS+1)); }
+        fail() { echo "❌ $1" >> /tmp/checks.txt; ERRORS=$((ERRORS+1)); }
+
+        LINE_COUNT=0
+        FILE_SIZE=0
 
         if [ ! -f "index.html" ]; then
-          echo "❌ **Gagal:** File \`index.html\` tidak ditemukan di root repositori." >> $GITHUB_STEP_SUMMARY
-          echo "Error: File index.html tidak ditemukan!"
-          exit 1
+          fail "File \`index.html\` tidak ditemukan di root repositori"
+        else
+          LINE_COUNT=$(wc -l < index.html)
+          FILE_SIZE=$(wc -c < index.html)
+          ok "File \`index.html\` ditemukan"
+
+          # --- Pengecekan fatal ---
+          if grep -qi "<html" index.html && grep -qi "</html>" index.html; then
+            ok "Tag \`<html>…</html>\` lengkap"
+          else
+            fail "Tag \`<html>…</html>\` tidak lengkap"
+          fi
+
+          # --- Pengecekan peringatan (tidak menggagalkan build) ---
+          grep -qi "<!doctype html" index.html \
+            && ok "Deklarasi \`<!DOCTYPE html>\` ada" \
+            || warn "Tidak ada \`<!DOCTYPE html>\`"
+
+          grep -qi "<title>[^<]\+</title>" index.html \
+            && ok "Tag \`<title>\` terisi" \
+            || warn "Tag \`<title>\` kosong / tidak ada"
+
+          grep -qi "<meta[^>]*charset" index.html \
+            && ok "Meta charset ada" \
+            || warn "Meta charset tidak ditemukan"
+
+          grep -qi "<meta[^>]*name=[\"']viewport[\"']" index.html \
+            && ok "Meta viewport ada (responsif)" \
+            || warn "Meta viewport tidak ditemukan"
+
+          grep -qi "<html[^>]*lang=" index.html \
+            && ok "Atribut \`lang\` ada" \
+            || warn "Atribut \`lang\` pada \`<html>\` tidak ada"
+
+          IMG_TOTAL=$(grep -oi "<img[^>]*>" index.html | wc -l)
+          IMG_NO_ALT=$(grep -oi "<img[^>]*>" index.html | grep -vci "alt=" || true)
+          if [ "$IMG_NO_ALT" -gt 0 ]; then
+            warn "$IMG_NO_ALT dari $IMG_TOTAL gambar tanpa atribut \`alt\`"
+          else
+            ok "Semua gambar ($IMG_TOTAL) punya atribut \`alt\`"
+          fi
         fi
 
-        if ! grep -qi "<html" index.html || ! grep -qi "</html>" index.html; then
-          echo "❌ **Gagal:** Struktur tag \`<html>...</html>\` pada \`index.html\` tidak lengkap." >> $GITHUB_STEP_SUMMARY
-          echo "Error: Struktur tag <html> tidak lengkap!"
-          exit 1
+        if [ "$ERRORS" -gt 0 ]; then
+          STATUS="failure"
+        elif [ "$WARNINGS" -gt 0 ]; then
+          STATUS="warning"
+        else
+          STATUS="success"
         fi
 
-        LINE_COUNT=$(wc -l < index.html)
-        FILE_SIZE=$(wc -c < index.html)
+        {
+          echo "status=$STATUS"
+          echo "errors=$ERRORS"
+          echo "warnings=$WARNINGS"
+          echo "line_count=$LINE_COUNT"
+          echo "file_size=$FILE_SIZE"
+        } >> "$GITHUB_OUTPUT"
 
-        echo "✅ **Berhasil:** \`index.html\` valid ($LINE_COUNT baris, $FILE_SIZE bytes)." >> $GITHUB_STEP_SUMMARY
-        echo "line_count=$LINE_COUNT" >> $GITHUB_OUTPUT
-        echo "file_size=$FILE_SIZE" >> $GITHUB_OUTPUT
+        {
+          echo "### 🔍 Hasil Validasi HTML"
+          echo ""
+          echo "| Metrik | Nilai |"
+          echo "|---|---|"
+          echo "| Status | \`$STATUS\` |"
+          echo "| Error | $ERRORS |"
+          echo "| Peringatan | $WARNINGS |"
+          echo "| Baris | $LINE_COUNT |"
+          echo "| Ukuran | $FILE_SIZE bytes |"
+          echo ""
+          cat /tmp/checks.txt | sed 's/^/- /'
+        } >> "$GITHUB_STEP_SUMMARY"
 
     - name: Send CI status to Discord
       if: always()
       env:
         DISCORD_WEBHOOK: ${{ secrets.DISCORD_WEBHOOK }}
+        VAL_STATUS: ${{ steps.validate_html.outputs.status }}
+        VAL_ERRORS: ${{ steps.validate_html.outputs.errors }}
+        VAL_WARNINGS: ${{ steps.validate_html.outputs.warnings }}
+        LINE_COUNT: ${{ steps.validate_html.outputs.line_count }}
+        FILE_SIZE: ${{ steps.validate_html.outputs.file_size }}
+        START_TS: ${{ steps.timer.outputs.start }}
+        REPO: ${{ github.repository }}
+        SERVER_URL: ${{ github.server_url }}
+        ACTOR: ${{ github.actor }}
+        REF_NAME: ${{ github.ref_name }}
+        EVENT_NAME: ${{ github.event_name }}
+        RUN_ID: ${{ github.run_id }}
+        RUN_NUMBER: ${{ github.run_number }}
+        RUN_ATTEMPT: ${{ github.run_attempt }}
+        EVENT_SHA: ${{ github.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+        PR_TITLE: ${{ github.event.pull_request.title }}
+        PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
+        JOB_STATUS: ${{ job.status }}
       run: |
-        if [ "${{ job.status }}" == "success" ]; then
-          COLOR=3066993
-          STATUS_ICON="✅"
-          STATUS_TEXT="BERHASIL (Success)"
-          HTML_CHECK="✅ Valid (${{ steps.validate_html.outputs.line_count }} baris, ${{ steps.validate_html.outputs.file_size }} bytes)"
-        else
-          COLOR=15158332
-          STATUS_ICON="❌"
-          STATUS_TEXT="GAGAL (Failure)"
-          HTML_CHECK="❌ Gagal pada validasi index.html"
+        if [ -z "$DISCORD_WEBHOOK" ]; then
+          echo "DISCORD_WEBHOOK tidak diset, notifikasi dilewati."
+          exit 0
         fi
 
-        SHORT_SHA="${GITHUB_SHA::7}"
-        COMMIT_URL="${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
-        RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        # ---------- Status & warna ----------
+        STATUS="${VAL_STATUS:-failure}"
+        if [ "$JOB_STATUS" = "failure" ] || [ "$JOB_STATUS" = "cancelled" ]; then
+          [ -z "$VAL_STATUS" ] && STATUS="failure"
+        fi
+
+        case "$STATUS" in
+          success) COLOR=3066993;  ICON="✅"; TEXT="BERHASIL";            DESC="Semua pengecekan lolos tanpa masalah." ;;
+          warning) COLOR=16766720; ICON="⚠️"; TEXT="BERHASIL (Peringatan)"; DESC="Build lolos, tetapi ada **${VAL_WARNINGS}** peringatan yang sebaiknya diperbaiki." ;;
+          *)       COLOR=15158332; ICON="❌"; TEXT="GAGAL";               DESC="Terdapat **${VAL_ERRORS:-?}** error pada validasi. Cek log untuk detailnya." ;;
+        esac
+
+        # ---------- Info commit / PR ----------
+        RUN_URL="$SERVER_URL/$REPO/actions/runs/$RUN_ID"
+        REPO_URL="$SERVER_URL/$REPO"
+
+        if [ "$EVENT_NAME" = "pull_request" ]; then
+          SHA="$PR_HEAD_SHA"
+          MSG="$PR_TITLE"
+          BRANCH_TEXT="$PR_HEAD_REF → $PR_BASE_REF"
+        else
+          SHA="$EVENT_SHA"
+          MSG="$(git log -1 --pretty=%s)"
+          BRANCH_TEXT="$REF_NAME"
+        fi
+        SHORT_SHA="${SHA::7}"
+        COMMIT_URL="$REPO_URL/commit/$SHA"
+        MSG="$(echo "$MSG" | cut -c1-200)"
+
+        STATS="$(git diff --shortstat HEAD~1 HEAD 2>/dev/null | sed 's/^ *//')"
+        [ -z "$STATS" ] && STATS="Tidak tersedia"
+
+        # ---------- Durasi ----------
+        NOW=$(date +%s)
+        DUR=$(( NOW - ${START_TS:-$NOW} ))
+        DURATION="$((DUR / 60))m $((DUR % 60))s"
+
+        # ---------- Checklist validasi ----------
+        CHECKS="$(cut -c1-180 /tmp/checks.txt 2>/dev/null | head -n 12)"
+        [ -z "$CHECKS" ] && CHECKS="Validasi tidak sempat berjalan."
+
+        SIZE_KB=$(awk -v b="${FILE_SIZE:-0}" 'BEGIN { printf "%.1f", b/1024 }')
+        METRICS="\`${LINE_COUNT:-0}\` baris • \`${SIZE_KB}\` KB • \`${VAL_ERRORS:-0}\` error • \`${VAL_WARNINGS:-0}\` warning"
+
         TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
-        COMMIT_MSG=$(git log -1 --pretty=%B | tr '\n' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
+        # ---------- Bangun payload dengan jq (aman dari masalah escape) ----------
+        PAYLOAD=$(jq -n \
+          --arg username "Render CI" \
+          --arg avatar "https://github.com/$ACTOR.png" \
+          --arg repo "$REPO" \
+          --arg repo_url "$REPO_URL" \
+          --arg title "$ICON Render CI Pipeline: $TEXT" \
+          --arg desc "$DESC" \
+          --arg run_url "$RUN_URL" \
+          --argjson color "$COLOR" \
+          --arg branch "$BRANCH_TEXT" \
+          --arg event "$EVENT_NAME" \
+          --arg run "[#$RUN_NUMBER (attempt $RUN_ATTEMPT)]($RUN_URL)" \
+          --arg actor "[@$ACTOR](https://github.com/$ACTOR)" \
+          --arg duration "$DURATION" \
+          --arg runner "$RUNNER_OS / ubuntu-latest" \
+          --arg commit "[\`$SHORT_SHA\`]($COMMIT_URL) — $MSG" \
+          --arg stats "$STATS" \
+          --arg checks "$CHECKS" \
+          --arg metrics "$METRICS" \
+          --arg pr "${PR_NUMBER:+[#$PR_NUMBER]($REPO_URL/pull/$PR_NUMBER)}" \
+          --arg timestamp "$TIMESTAMP" \
+          '{
+            username: $username,
+            avatar_url: $avatar,
+            embeds: [{
+              author: { name: $repo, url: $repo_url, icon_url: $avatar },
+              title: $title,
+              url: $run_url,
+              description: $desc,
+              color: $color,
+              thumbnail: { url: $avatar },
+              fields: (
+                [
+                  { name: "🌿 Branch",   value: ("`" + $branch + "`"), inline: true },
+                  { name: "⚡ Event",    value: ("`" + $event + "`"),  inline: true },
+                  { name: "🔢 Run",      value: $run,                  inline: true },
+                  { name: "👤 Pemicu",   value: $actor,                inline: true },
+                  { name: "⏱️ Durasi",   value: $duration,             inline: true },
+                  { name: "🖥️ Runner",   value: $runner,               inline: true }
+                ]
+                + (if $pr != "" then [{ name: "🔀 Pull Request", value: $pr, inline: true }] else [] end)
+                + [
+                  { name: "📝 Commit",           value: $commit,  inline: false },
+                  { name: "📊 Perubahan",        value: $stats,   inline: false },
+                  { name: "📄 Metrik index.html", value: $metrics, inline: false },
+                  { name: "🔍 Hasil Validasi",   value: $checks,  inline: false },
+                  { name: "🔗 Tautan",           value: ("[Buka GitHub Actions](" + $run_url + ") • [Repositori](" + $repo_url + ")"), inline: false }
+                ]
+              ),
+              footer: { text: "GitHub Actions CI • Render CI Pipeline" },
+              timestamp: $timestamp
+            }]
+          }')
 
-        curl -H "Content-Type: application/json" \
+        curl -sS -H "Content-Type: application/json" \
              -X POST \
-             -d "{
-               \"embeds\": [{
-                 \"author\": {
-                   \"name\": \"${{ github.repository }}\",
-                   \"url\": \"${{ github.server_url }}/${{ github.repository }}\",
-                   \"icon_url\": \"https://github.com/${{ github.actor }}.png\"
-                 },
-                 \"title\": \"$STATUS_ICON Render CI Pipeline: $STATUS_TEXT\",
-                 \"url\": \"$RUN_URL\",
-                 \"color\": $COLOR,
-                 \"fields\": [
-                   { \"name\": \"Branch\", \"value\": \"\`${{ github.ref_name }}\`\", \"inline\": true },
-                   { \"name\": \"Event\", \"value\": \"\`${{ github.event_name }}\`\", \"inline\": true },
-                   { \"name\": \"Run #\", \"value\": \"[#${{ github.run_number }}]($RUN_URL)\", \"inline\": true },
-                   { \"name\": \"Commit\", \"value\": \"[\`$SHORT_SHA\`]($COMMIT_URL) — $COMMIT_MSG\", \"inline\": false },
-                   { \"name\": \"Validasi HTML\", \"value\": \"$HTML_CHECK\", \"inline\": false },
-                   { \"name\": \"Pemicu\", \"value\": \"@${{ github.actor }}\", \"inline\": true },
-                   { \"name\": \"Log Lengkap\", \"value\": \"[Buka GitHub Actions]($RUN_URL)\", \"inline\": true }
-                 ],
-                 \"footer\": {
-                   \"text\": \"GitHub Actions CI • Runner: ubuntu-latest\"
-                 },
-                 \"timestamp\": \"$TIMESTAMP\"
-               }]
-             }" \
+             -d "$PAYLOAD" \
              "$DISCORD_WEBHOOK"
+
+    - name: Gagalkan job jika validasi tidak lolos
+      if: steps.validate_html.outputs.status == 'failure'
+      run: |
+        echo "Validasi HTML gagal. Lihat Job Summary untuk detail."
+        exit 1
