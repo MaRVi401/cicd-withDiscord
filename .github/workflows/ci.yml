@@ -334,14 +334,14 @@ jobs:
                       inline: true
                     },
                     {
-                    name: "Validation Checklist",
-                    value: (["```text", $checks, "```"] | join("\n")),
-                    inline: false
+                      name: "Validation Checklist",
+                      value: (["```text", $checks, "```"] | join("\n")),
+                      inline: false
                     },
                     {
-                    name: "Changes",
-                    value: (["```text", $stats, "```"] | join("\n")),
-                    inline: false
+                      name: "Changes",
+                      value: (["```text", $stats, "```"] | join("\n")),
+                      inline: false
                     },
                     {
                       name: "Execution",
