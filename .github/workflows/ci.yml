@@ -8,25 +8,36 @@ on:
 
 jobs:
   build-and-test:
+    name: Validasi & Laporan CI
     runs-on: ubuntu-latest
 
     steps:
     - name: Checkout repository
       uses: actions/checkout@v4
 
-    - name: Validasi File HTML
+    - name: Validasi Struktur HTML
+      id: validate_html
       run: |
+        echo "### Hasil Validasi HTML" >> $GITHUB_STEP_SUMMARY
+
         if [ ! -f "index.html" ]; then
+          echo "❌ **Gagal:** File \`index.html\` tidak ditemukan di root repositori." >> $GITHUB_STEP_SUMMARY
           echo "Error: File index.html tidak ditemukan!"
           exit 1
         fi
 
         if ! grep -qi "<html" index.html || ! grep -qi "</html>" index.html; then
+          echo "❌ **Gagal:** Struktur tag \`<html>...</html>\` pada \`index.html\` tidak lengkap." >> $GITHUB_STEP_SUMMARY
           echo "Error: Struktur tag <html> tidak lengkap!"
           exit 1
         fi
 
-        echo "Validasi index.html berhasil!"
+        LINE_COUNT=$(wc -l < index.html)
+        FILE_SIZE=$(wc -c < index.html)
+
+        echo "✅ **Berhasil:** \`index.html\` valid ($LINE_COUNT baris, $FILE_SIZE bytes)." >> $GITHUB_STEP_SUMMARY
+        echo "line_count=$LINE_COUNT" >> $GITHUB_OUTPUT
+        echo "file_size=$FILE_SIZE" >> $GITHUB_OUTPUT
 
     - name: Send CI status to Discord
       if: always()
@@ -35,29 +46,48 @@ jobs:
       run: |
         if [ "${{ job.status }}" == "success" ]; then
           COLOR=3066993
+          STATUS_ICON="✅"
           STATUS_TEXT="BERHASIL (Success)"
+          HTML_CHECK="✅ Valid (${{ steps.validate_html.outputs.line_count }} baris, ${{ steps.validate_html.outputs.file_size }} bytes)"
         else
           COLOR=15158332
+          STATUS_ICON="❌"
           STATUS_TEXT="GAGAL (Failure)"
+          HTML_CHECK="❌ Gagal pada validasi index.html"
         fi
 
-        COMMIT_MSG=$(git log -1 --pretty=%B | tr '\n' ' ' | sed 's/"/\\"/g')
-        REPO_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        SHORT_SHA="${GITHUB_SHA::7}"
+        COMMIT_URL="${{ github.server_url }}/${{ github.repository }}/commit/${{ github.sha }}"
+        RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+        TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+
+        COMMIT_MSG=$(git log -1 --pretty=%B | tr '\n' ' ' | sed 's/\\/\\\\/g; s/"/\\"/g')
 
         curl -H "Content-Type: application/json" \
              -X POST \
              -d "{
-               \"username\": \"GitHub Actions CI\",
                \"embeds\": [{
-                 \"title\": \"Laporan Pipeline CI: $STATUS_TEXT\",
+                 \"author\": {
+                   \"name\": \"${{ github.repository }}\",
+                   \"url\": \"${{ github.server_url }}/${{ github.repository }}\",
+                   \"icon_url\": \"https://github.com/${{ github.actor }}.png\"
+                 },
+                 \"title\": \"$STATUS_ICON Render CI Pipeline: $STATUS_TEXT\",
+                 \"url\": \"$RUN_URL\",
                  \"color\": $COLOR,
                  \"fields\": [
-                   { \"name\": \"Repositori\", \"value\": \"${{ github.repository }}\", \"inline\": true },
-                   { \"name\": \"Branch\", \"value\": \"${{ github.ref_name }}\", \"inline\": true },
-                   { \"name\": \"Pemicu (Actor)\", \"value\": \"${{ github.actor }}\", \"inline\": true },
-                   { \"name\": \"Commit\", \"value\": \"$COMMIT_MSG\", \"inline\": false },
-                   { \"name\": \"Detail Log\", \"value\": \"[Lihat di GitHub Actions]($REPO_URL)\", \"inline\": false }
-                 ]
+                   { \"name\": \"Branch\", \"value\": \"\`${{ github.ref_name }}\`\", \"inline\": true },
+                   { \"name\": \"Event\", \"value\": \"\`${{ github.event_name }}\`\", \"inline\": true },
+                   { \"name\": \"Run #\", \"value\": \"[#${{ github.run_number }}]($RUN_URL)\", \"inline\": true },
+                   { \"name\": \"Commit\", \"value\": \"[\`$SHORT_SHA\`]($COMMIT_URL) — $COMMIT_MSG\", \"inline\": false },
+                   { \"name\": \"Validasi HTML\", \"value\": \"$HTML_CHECK\", \"inline\": false },
+                   { \"name\": \"Pemicu\", \"value\": \"@${{ github.actor }}\", \"inline\": true },
+                   { \"name\": \"Log Lengkap\", \"value\": \"[Buka GitHub Actions]($RUN_URL)\", \"inline\": true }
+                 ],
+                 \"footer\": {
+                   \"text\": \"GitHub Actions CI • Runner: ubuntu-latest\"
+                 },
+                 \"timestamp\": \"$TIMESTAMP\"
                }]
              }" \
              "$DISCORD_WEBHOOK"
