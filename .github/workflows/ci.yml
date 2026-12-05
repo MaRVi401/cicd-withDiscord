@@ -218,7 +218,7 @@ jobs:
         if [ "$EVENT_NAME" = "pull_request" ]; then
           SHA="${PR_HEAD_SHA:-$EVENT_SHA}"
           MESSAGE="${PR_TITLE:-Pull Request}"
-          BRANCH="${PR_HEAD_REF:-unknown} →${PR_BASE_REF:-unknown}"
+          BRANCH="${PR_HEAD_REF:-unknown} → ${PR_BASE_REF:-unknown}"
         else
           SHA="$EVENT_SHA"
           MESSAGE="$(git log -1 --pretty=%s 2>/dev/null || echo "Informasi commit tidak tersedia")"
@@ -227,7 +227,7 @@ jobs:
 
         SHORT_SHA="${SHA:0:7}"
         COMMIT_URL="$REPO_URL/commit/$SHA"
-        MESSAGE="$(printf '\%s' "$MESSAGE" | cut -c1-150)"
+        MESSAGE="$(printf '%s' "$MESSAGE" | cut -c1-150)"
 
         NOW=$(date +%s)
         START="${START_TS:-$NOW}"
@@ -238,26 +238,26 @@ jobs:
           DURATION_SECONDS=0
         fi
 
-        DURATION="$((DURATION_SECONDS / 60))m$((DURATION_SECONDS % 60))s"
+        DURATION="$((DURATION_SECONDS / 60))m $((DURATION_SECONDS % 60))s"
         SIZE_KB=$(awk -v bytes="${FILE_SIZE:-0}" 'BEGIN { printf "%.2f", bytes/1024 }')
 
         CHECKS="$(head -n 15 /tmp/checks.txt 2>/dev/null || true)"
         if [ -z "$CHECKS" ]; then
           CHECKS="Validasi tidak sempat dijalankan."
         fi
-        CHECKS="$(printf '\%s' "$CHECKS" | cut -c1-1000)"
+        CHECKS="$(printf '%s' "$CHECKS" | cut -c1-1000)"
 
-        STATS="$(git diff --shortstat HEAD~1 HEAD 2>/dev/null || true)"
+        STATS="$(git diff --shortstat HEAD~1 HEAD 2>/dev/null | sed 's/^[[:space:]]*//' || true)"
         if [ -z "$STATS" ]; then
           STATS="Tidak tersedia"
         fi
-        STATS="$(printf '\%s' "$STATS" | cut -c1-250)"
+        STATS="$(printf '%s' "$STATS" | cut -c1-250)"
 
         TIMESTAMP=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 
         jq -n \
           --arg avatar "https://github.com/$ACTOR.png" \
-          --arg title "$ICON$TITLE" \
+          --arg title "$ICON $TITLE" \
           --arg description "$DESCRIPTION" \
           --arg repo "$REPO" \
           --arg repo_url "$REPO_URL" \
@@ -335,12 +335,12 @@ jobs:
                     },
                     {
                       name: "Validation Checklist",
-                      value: (["```text", $checks, "```"] | join("\n")),
+                      value: $checks,
                       inline: false
                     },
                     {
                       name: "Changes",
-                      value: (["```text", $stats, "```"] | join("\n")),
+                      value: ("`" + $stats + "`"),
                       inline: false
                     },
                     {
